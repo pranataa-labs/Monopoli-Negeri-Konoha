@@ -1,46 +1,29 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @layer base {
   :root {
-    /* Base UI Colors */
-    --neo-charcoal: #1E293B;
-    --neo-navy: #0F172A;
-    --neo-slate: #475569;
-    --neo-sky-bg: #E0F2FE;
-    --neo-cream: #FFFBEB;
-    --neo-white: #FFFFFF;
-
-    /* Interactive & Status */
-    --neo-coral: #FF6B6B;
-    --neo-amber: #F59E0B;
-    --neo-amber-tint: #FEF3C7;
-    --neo-purple: #8B5CF6;
-    --neo-purple-tint: #EDE9FE;
-    --neo-emerald: #10B981;
-    --neo-rose: #F43F5E;
-
-    /* 8 Property Tiers (Header / Tint) */
-    --tier-1-header: #C87D55;
-    --tier-1-tint: #F9EBE4;
-    --tier-2-header: #38BDF8;
-    --tier-2-tint: #E0F2FE;
-    --tier-3-header: #F472B6;
-    --tier-3-tint: #FCE7F3;
-    --tier-4-header: #FB923C;
-    --tier-4-tint: #FFEDD5;
-    --tier-5-header: #F87171;
-    --tier-5-tint: #FEE2E2;
-    --tier-6-header: #FACC15;
-    --tier-6-tint: #FEF9C3;
-    --tier-7-header: #34D399;
-    --tier-7-tint: #D1FAE5;
-    --tier-8-header: #6366F1;
-    --tier-8-tint: #E0E7FF;
-
-    /* Typography */
+    --bg-canvas: #e3e1da;
+    --bg-surface: #f2efe9;
+    --bg-subtle: #e8e5dc;
+    --border-hairline: #d4d0c6;
+    --border-strong: #c2bdb1;
+    --text-primary: #1c2430;
+    --text-secondary: #5c6470;
     --font-heading: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif;
     --font-property: 'Plus Jakarta Sans', sans-serif;
-    --font-number: 'Space Mono', monospace;
+    --font-number: 'JetBrains Mono', monospace;
+  }
+
+  .dark {
+    --bg-canvas: #0b1120;
+    --bg-surface: #111827;
+    --bg-subtle: #1e293b;
+    --border-hairline: #1e293b;
+    --border-strong: #334155;
+    --text-primary: #f1f5f9;
+    --text-secondary: #94a3b8;
   }
 
   html, body, #root {
@@ -48,199 +31,99 @@
     min-height: 100%;
     margin: 0;
     padding: 0;
-    background-color: #E0F2FE !important;
-    color: #0F172A !important;
-    font-family: 'Plus Jakarta Sans', sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-property);
     touch-action: manipulation;
+    overflow-x: clip;
   }
 }
 
-/* Typography Classes */
+/* Balanced Typography Classes */
 .font-primary {
-  font-family: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif;
+  font-family: var(--font-heading);
   letter-spacing: -0.01em;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .font-display {
-  font-family: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif;
+  font-family: var(--font-heading);
   letter-spacing: -0.02em;
-  font-weight: 900;
-}
-
-.font-property {
-  font-family: 'Plus Jakarta Sans', sans-serif;
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-}
-
-.font-number {
-  font-family: 'Space Mono', monospace;
-  font-variant-numeric: tabular-nums;
   font-weight: 700;
 }
 
-/* Custom Scrollbars (Neo-Brutalist Pop) */
+.font-property {
+  font-family: var(--font-property);
+}
+
+.font-number {
+  font-family: var(--font-number);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* Clean Minimal Scrollbar */
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #E0F2FE;
-  border-left: 2px solid #1E293B;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #FF6B6B;
-  border: 2px solid #1E293B;
-  border-radius: 4px;
+  background: var(--border-strong);
+  border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #FA5252;
+  background: var(--text-secondary);
 }
 
-/* Neo-Brutalist Web Screen Background (#E0F2FE Soft Sky Blue) */
-.fantasy-bg {
-  background-color: #E0F2FE !important;
-  background-image: 
-    radial-gradient(#93C5FD 1.25px, transparent 1.25px),
-    linear-gradient(to right, rgba(147, 197, 253, 0.15) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(147, 197, 253, 0.15) 1px, transparent 1px) !important;
-  background-size: 24px 24px, 48px 48px, 48px 48px !important;
+/* Clean Surfaces */
+.clean-canvas {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
 }
 
-/* Giant Monopoly Board Arena Outer Frame */
-.fantasy-board-outer {
-  background-color: #FFFFFF !important;
-  border: 3.5px solid #1E293B !important;
-  box-shadow: 8px 8px 0px #1E293B !important;
-  border-radius: 12px !important;
+.clean-board-frame {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 10px 30px -10px rgb(15 23 42 / 0.12);
 }
 
-/* 11x11 Grid Outer Perimeter */
-.neo-grid-perimeter {
-  border: 2.5px solid #1E293B;
-  background-color: #CBD5E1;
-  border-radius: 8px;
+.dark .clean-board-frame {
+  box-shadow: 0 12px 32px -10px rgb(0 0 0 / 0.6);
 }
 
-/* Center Board (#FFFBEB Warm Cream) */
-.neo-center-board {
-  background-color: #FFFBEB !important;
-  border: 2.5px solid #1E293B !important;
-  background-image: radial-gradient(#FDE68A 1.2px, transparent 1.2px) !important;
-  background-size: 20px 20px !important;
+.clean-center-area {
+  background-color: #ebe8e0;
+  background-image: radial-gradient(#d0cbc0 1px, transparent 1px);
+  background-size: 20px 20px;
 }
 
-/* Neo-Brutalist Tile Base (#FFFFFF Pure White) */
-.fantasy-tile {
-  background-color: #FFFFFF !important;
-  border: 2.5px solid #1E293B !important;
-  box-shadow: 2px 2px 0px #1E293B !important;
-  border-radius: 8px !important;
-  color: #0F172A !important;
-  transition: transform 0.1s ease, box-shadow 0.1s ease;
+.dark .clean-center-area {
+  background-color: #0e1628;
+  background-image: radial-gradient(#1e293b 1px, transparent 1px);
 }
 
-.fantasy-tile:hover, .fantasy-tile-hover:hover {
-  transform: translate(-1px, -1px);
-  box-shadow: 3.5px 3.5px 0px #1E293B !important;
-  z-index: 20;
-}
-
-.fantasy-tile-active {
-  background-color: #FEF08A !important;
-  border: 3px solid #1E293B !important;
-  box-shadow: 4px 4px 0px #1E293B !important;
-  transform: translate(-2px, -2px) scale(1.02);
+.clean-tile-active {
+  box-shadow: 0 0 0 2px #f59e0b, 0 8px 16px -4px rgb(245 158 11 / 0.25);
   z-index: 30;
 }
 
-/* Neo-Brutalist Panel & Card Base */
-.fantasy-panel {
-  background-color: #FFFFFF !important;
-  border: 2.5px solid #1E293B !important;
-  box-shadow: 4px 4px 0px #1E293B !important;
-  border-radius: 8px !important;
-  color: #0F172A !important;
+/* Subtle Token Pulse */
+@keyframes bounceShort {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
 }
 
-/* Interactive Buttons */
-.fantasy-btn {
-  background-color: #FFFFFF !important;
-  border: 2.5px solid #1E293B !important;
-  color: #0F172A !important;
-  box-shadow: 3px 3px 0px #1E293B !important;
-  border-radius: 8px !important;
-  font-weight: 800;
-  transition: transform 0.08s ease, box-shadow 0.08s ease;
-  cursor: pointer;
-  user-select: none;
-}
-.fantasy-btn:hover:not(:disabled) {
-  transform: translate(-1px, -1px);
-  box-shadow: 4px 4px 0px #1E293B !important;
-  background-color: #F8FAFC !important;
-}
-.fantasy-btn:active:not(:disabled) {
-  transform: translate(2.5px, 2.5px);
-  box-shadow: 0.5px 0.5px 0px #1E293B !important;
+.animate-bounce-short {
+  animation: bounceShort 2s ease-in-out infinite;
 }
 
-/* Tombol Utama (#FF6B6B Vibrant Coral) */
-.fantasy-btn-emerald, .neo-btn-primary {
-  background-color: #FF6B6B !important;
-  border: 2.5px solid #1E293B !important;
-  color: #FFFFFF !important;
-  box-shadow: 4px 4px 0px #1E293B !important;
-  border-radius: 8px !important;
-  font-weight: 800;
-  transition: transform 0.08s ease, box-shadow 0.08s ease;
-  cursor: pointer;
-}
-.fantasy-btn-emerald:hover:not(:disabled), .neo-btn-primary:hover:not(:disabled) {
-  background-color: #FA5252 !important;
-  transform: translate(-1px, -1px);
-  box-shadow: 5px 5px 0px #1E293B !important;
-}
-.fantasy-btn-emerald:active:not(:disabled), .neo-btn-primary:active:not(:disabled) {
-  transform: translate(3px, 3px);
-  box-shadow: 1px 1px 0px #1E293B !important;
-}
-
-/* Tombol / Kartu Event (#F59E0B Amber Gold & #FEF3C7 Tint) */
-.fantasy-btn-amber, .neo-card-amber {
-  background-color: #F59E0B !important;
-  border: 2.5px solid #1E293B !important;
-  color: #0F172A !important;
-  box-shadow: 4px 4px 0px #1E293B !important;
-  border-radius: 8px !important;
-  font-weight: 800;
-  transition: transform 0.08s ease, box-shadow 0.08s ease;
-  cursor: pointer;
-}
-.fantasy-btn-amber:hover:not(:disabled) {
-  background-color: #D97706 !important;
-  color: #FFFFFF !important;
-  transform: translate(-1px, -1px);
-  box-shadow: 5px 5px 0px #1E293B !important;
-}
-.fantasy-btn-amber:active:not(:disabled) {
-  transform: translate(3px, 3px);
-  box-shadow: 1px 1px 0px #1E293B !important;
-}
-
-/* Kartu Kebijakan / Dana Umum (#8B5CF6 Electric Purple & #EDE9FE Tint) */
-.neo-card-purple {
-  background-color: #8B5CF6 !important;
-  border: 2.5px solid #1E293B !important;
-  color: #FFFFFF !important;
-  box-shadow: 4px 4px 0px #1E293B !important;
-  border-radius: 8px !important;
-}
-
-/* Modal Pop-up (12px border-radius, 6px hard shadow) */
-.neo-modal {
-  background-color: #FFFFFF !important;
-  border: 2.5px solid #1E293B !important;
-  box-shadow: 6px 6px 0px #1E293B !important;
-  border-radius: 12px !important;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

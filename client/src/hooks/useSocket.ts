@@ -12,8 +12,15 @@ export function useSocket(roomId = "KONOHA-01") {
   const [activeCard, setActiveCard] = useState<CardResolutionEvent | null>(null);
 
   const socketRef = useRef<Socket | null>(null);
+  const playerIdRef = useRef<string | null>(null);
 
   useEffect(() => {
+    const pidKey = `konoha_pid_${roomId}`;
+    const savedPid = sessionStorage.getItem(pidKey);
+    if (savedPid) {
+      playerIdRef.current = savedPid;
+    }
+
     // Port 3001 is the backend server
     const serverUrl =
       window.location.port === "3001"
@@ -24,7 +31,7 @@ export function useSocket(roomId = "KONOHA-01") {
 
     const socket = io(serverUrl, {
       transports: ["websocket", "polling"],
-      reconnectionAttempts: 10,
+      reconnectionAttempts: 15,
     });
 
     socketRef.current = socket;
@@ -32,6 +39,18 @@ export function useSocket(roomId = "KONOHA-01") {
     socket.on("connect", () => {
       setIsConnected(true);
       socket.emit("room:get_state", { roomId });
+
+      // Auto-rejoin jika tab ini sebelumnya sudah bergabung ke ruangan
+      const savedName = sessionStorage.getItem(`konoha_name_${roomId}`);
+      const savedToken = sessionStorage.getItem(`konoha_token_${roomId}`);
+      if (playerIdRef.current && savedName) {
+        socket.emit("player:join", {
+          roomId,
+          name: savedName,
+          tokenId: savedToken,
+          playerId: playerIdRef.current,
+        });
+      }
     });
 
     socket.on("disconnect", () => {
@@ -40,16 +59,22 @@ export function useSocket(roomId = "KONOHA-01") {
 
     socket.on("game:snapshot", (data: GameSnapshot) => {
       setSnapshot(data);
-      // Synchronize local player state if present
-      if (socket.id) {
-        const found = data.players.find((p) => p.id === socket.id);
+      const pid = playerIdRef.current || socket.id;
+      if (pid) {
+        const found = data.players.find((p) => p.id === pid);
         if (found) {
           setLocalPlayer(found);
+        } else if (playerIdRef.current && data.status === "LOBBY") {
+          setLocalPlayer(null);
         }
       }
     });
 
     socket.on("player:joined_success", ({ player }: { player: PlayerClient }) => {
+      playerIdRef.current = player.id;
+      sessionStorage.setItem(pidKey, player.id);
+      sessionStorage.setItem(`konoha_name_${roomId}`, player.name);
+      sessionStorage.setItem(`konoha_token_${roomId}`, player.token.id);
       setLocalPlayer(player);
       sound.playClick();
     });
@@ -65,10 +90,12 @@ export function useSocket(roomId = "KONOHA-01") {
       if (activeCardEvent) {
         setTimeout(() => {
           setActiveCard(activeCardEvent);
-          if (activeCardEvent.card.deck === "GOVERNMENT") {
+          if (activeCardEvent.card.actionType === "GO_TO_JAIL" || activeCardEvent.cashDelta < 0) {
             sound.playSiren();
-          } else {
+          } else if (activeCardEvent.cashDelta > 0) {
             sound.playCash();
+          } else {
+            sound.playClick();
           }
         }, 800);
       }
@@ -95,7 +122,14 @@ export function useSocket(roomId = "KONOHA-01") {
   const joinRoom = useCallback(
     (name: string, tokenId: string) => {
       if (socketRef.current && isConnected) {
-        socketRef.current.emit("player:join", { roomId, name, tokenId });
+        const pidKey = `konoha_pid_${roomId}`;
+        let pid = playerIdRef.current || sessionStorage.getItem(pidKey);
+        if (!pid) {
+          pid = "p_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36);
+          playerIdRef.current = pid;
+          sessionStorage.setItem(pidKey, pid);
+        }
+        socketRef.current.emit("player:join", { roomId, name, tokenId, playerId: pid });
       }
     },
     [roomId, isConnected]
@@ -105,6 +139,13 @@ export function useSocket(roomId = "KONOHA-01") {
     if (socketRef.current && isConnected) {
       sound.playClick();
       socketRef.current.emit("game:start", { roomId });
+    }
+  }, [roomId, isConnected]);
+
+  const resetGame = useCallback(() => {
+    if (socketRef.current && isConnected) {
+      sound.playClick();
+      socketRef.current.emit("game:reset", { roomId });
     }
   }, [roomId, isConnected]);
 
@@ -132,6 +173,36 @@ export function useSocket(roomId = "KONOHA-01") {
     [roomId, isConnected]
   );
 
+  const downgradeProperty = useCallback(
+    (tileId: string) => {
+      if (socketRef.current && isConnected) {
+        sound.playClick();
+        socketRef.current.emit("turn:downgrade_property", { roomId, tileId });
+      }
+    },
+    [roomId, isConnected]
+  );
+
+  const mortgageProperty = useCallback(
+    (tileId: string) => {
+      if (socketRef.current && isConnected) {
+        sound.playClick();
+        socketRef.current.emit("turn:mortgage_property", { roomId, tileId });
+      }
+    },
+    [roomId, isConnected]
+  );
+
+  const unmortgageProperty = useCallback(
+    (tileId: string) => {
+      if (socketRef.current && isConnected) {
+        sound.playClick();
+        socketRef.current.emit("turn:unmortgage_property", { roomId, tileId });
+      }
+    },
+    [roomId, isConnected]
+  );
+
   const payJailBail = useCallback(() => {
     if (socketRef.current && isConnected) {
       sound.playClick();
@@ -153,6 +224,17 @@ export function useSocket(roomId = "KONOHA-01") {
     }
   }, [roomId, isConnected]);
 
+  const leaveGame = useCallback(() => {
+    if (socketRef.current && isConnected) {
+      socketRef.current.emit("player:leave", { roomId });
+    }
+    sessionStorage.removeItem(`konoha_pid_${roomId}`);
+    sessionStorage.removeItem(`konoha_name_${roomId}`);
+    sessionStorage.removeItem(`konoha_token_${roomId}`);
+    playerIdRef.current = null;
+    setLocalPlayer(null);
+  }, [roomId, isConnected]);
+
   const dismissCard = useCallback(() => {
     setActiveCard(null);
   }, []);
@@ -171,12 +253,17 @@ export function useSocket(roomId = "KONOHA-01") {
     activeCard,
     joinRoom,
     startGame,
+    resetGame,
     rollDice,
     buyProperty,
     upgradeProperty,
+    downgradeProperty,
+    mortgageProperty,
+    unmortgageProperty,
     payJailBail,
     useJailPass,
     endTurn,
+    leaveGame,
     dismissCard,
     clearError,
   };

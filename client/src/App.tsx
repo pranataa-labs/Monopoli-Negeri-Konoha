@@ -23,7 +23,7 @@ export const App: React.FC = () => {
   }, []);
 
   return (
-    <div className="w-full relative min-h-screen fantasy-bg font-property text-[#0F2634] overflow-x-hidden">
+    <div className="w-full relative min-h-screen clean-canvas font-property overflow-x-clip">
       {mode === "HOST" ? <HostScreen /> : <ControllerScreen />}
     </div>
   );

@@ -1,6 +1,6 @@
 import React, { useEffect } from "react";
 import { CardResolutionEvent } from "../../types/game";
-import { AlertCircle, FileText, Landmark, X } from "lucide-react";
+import { X } from "lucide-react";
 import { formatShortRupiah } from "./formatters";
 
 interface BreakingNewsProps {
@@ -11,7 +11,6 @@ interface BreakingNewsProps {
 export const BreakingNews: React.FC<BreakingNewsProps> = ({ cardEvent, onDismiss }) => {
   useEffect(() => {
     if (cardEvent) {
-      // Auto dismiss after 9 seconds if not clicked
       const timer = setTimeout(() => {
         onDismiss();
       }, 9000);
@@ -25,129 +24,83 @@ export const BreakingNews: React.FC<BreakingNewsProps> = ({ cardEvent, onDismiss
   const isGov = card.deck === "GOVERNMENT";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0F172A]/50 backdrop-blur-xs select-none">
-      <div className="relative w-full max-w-lg bg-white rounded-[12px] border-[2.5px] border-[#1E293B] shadow-[6px_6px_0px_#1E293B] overflow-hidden font-property">
-        {/* Header Banner */}
-        <div
-          className={`px-5 py-3 flex items-center justify-between border-b-[2.5px] border-[#1E293B] ${
-            isGov ? "bg-[#EDE9FE]" : "bg-[#FEF3C7]"
-          }`}
-        >
-          <div className="flex items-center gap-2">
-            <span
-              className={`w-3 h-3 rounded-full border border-[#1E293B] shadow-[1px_1px_0px_#1E293B] animate-pulse ${
-                isGov ? "bg-[#8B5CF6]" : "bg-[#F59E0B]"
-              }`}
-            />
-            <span
-              className={`font-primary font-black text-xs tracking-wider uppercase ${
-                isGov ? "text-[#8B5CF6]" : "text-[#D97706]"
-              }`}
-            >
-              {isGov ? "KEBIJAKAN DANA UMUM RESMI" : "EVENT KESEMPATAN SPESIAL"}
-            </span>
-          </div>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/45 backdrop-blur-xs select-none">
+      <div className="relative w-full max-w-md bg-[#F2EFE9] dark:bg-slate-900 rounded-xl border border-[#C2BDB1] dark:border-slate-700 shadow-xl overflow-hidden font-property">
+        {/* Header */}
+        <div className="px-5 py-3 flex items-center justify-between border-b border-[#D4D0C6] dark:border-slate-800">
+          <span
+            className={`text-xs font-semibold uppercase tracking-wide ${
+              isGov ? "text-violet-600 dark:text-violet-400" : "text-amber-600 dark:text-amber-400"
+            }`}
+          >
+            {isGov ? "Kartu Dana Umum" : "Kartu Kesempatan"}
+          </span>
           <button
             onClick={onDismiss}
-            className="w-7 h-7 rounded-[6px] bg-white hover:bg-[#F8FAFC] border-[2px] border-[#1E293B] text-[#0F172A] flex items-center justify-center cursor-pointer shadow-[2px_2px_0px_#1E293B] active:translate-x-[1px] active:translate-y-[1px]"
+            className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer transition-colors"
+            aria-label="Tutup"
           >
-            <X size={15} />
+            <X size={16} />
           </button>
         </div>
 
-        {/* Card Body */}
-        <div className="p-6 text-[#0F172A] space-y-4 bg-white">
-          <div className="flex items-center gap-2">
-            {isGov ? (
-              <span className="flex items-center gap-1.5 px-3 py-1 rounded-[6px] bg-[#EDE9FE] text-[#8B5CF6] text-xs font-black border-[2px] border-[#1E293B] shadow-[2px_2px_0px_#1E293B]">
-                <Landmark size={14} className="text-[#8B5CF6]" /> DANA UMUM
-              </span>
-            ) : (
-              <span className="flex items-center gap-1.5 px-3 py-1 rounded-[6px] bg-[#FEF3C7] text-[#D97706] text-xs font-black border-[2px] border-[#1E293B] shadow-[2px_2px_0px_#1E293B]">
-                <FileText size={14} className="text-[#D97706]" /> KESEMPATAN
-              </span>
-            )}
-
-            <span className="text-xs font-number text-[#475569] ml-auto font-bold">
-              Target: <strong className="text-[#0F172A] bg-[#E0F2FE] px-2 py-0.5 rounded-[4px] border-[1.5px] border-[#1E293B] font-black">{player.name}</strong>
-            </span>
-          </div>
-
-          <h3 className="text-xl sm:text-2xl font-primary font-black text-[#0F172A] tracking-tight uppercase leading-tight">
-            {card.title}
-          </h3>
-
-          <div className="bg-[#FFFBEB] p-4 rounded-[8px] border-[2px] border-[#1E293B] shadow-[2px_2px_0px_#1E293B]">
-            <p className="font-property text-sm text-[#0F172A] leading-relaxed font-semibold">
-              "{card.text}"
+        {/* Body */}
+        <div className="p-5 space-y-4">
+          <div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">
+              Pemain: <span className="font-medium text-slate-900 dark:text-white">{player.name}</span>
+            </p>
+            <h3 className="text-lg font-primary text-slate-900 dark:text-white leading-snug">
+              {card.title}
+            </h3>
+            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mt-2">
+              {card.text}
             </p>
           </div>
 
-          {/* Impact Stats */}
-          <div className="grid grid-cols-2 gap-3">
-            <div
-              className={`p-3 rounded-[8px] border-[2px] border-[#1E293B] shadow-[2px_2px_0px_#1E293B] ${
-                cashDelta > 0
-                  ? "bg-[#D1FAE5]"
-                  : cashDelta < 0
-                  ? "bg-[#FEE2E2]"
-                  : "bg-[#F8FAFC]"
-              }`}
-            >
-              <span className="text-[10px] uppercase font-black tracking-wider text-[#475569] block mb-1">
-                Dampak Saldo Pemain
-              </span>
+          <div className="grid grid-cols-2 gap-3 pt-1">
+            <div className="p-3 rounded-lg bg-[#E8E5DC] dark:bg-slate-800/60 border border-[#D4D0C6] dark:border-slate-700">
+              <span className="text-[11px] text-[#5C6470] dark:text-slate-400 block">Saldo Pemain</span>
               <span
-                className={`text-lg font-number font-black ${
+                className={`text-base font-number mt-0.5 block ${
                   cashDelta > 0
-                    ? "text-[#10B981]"
+                    ? "text-emerald-700 dark:text-emerald-400"
                     : cashDelta < 0
-                    ? "text-[#F43F5E]"
-                    : "text-[#0F172A]"
+                    ? "text-rose-700 dark:text-rose-400"
+                    : "text-[#1C2430] dark:text-slate-200"
                 }`}
               >
-                {cashDelta > 0 ? `+${formatShortRupiah(cashDelta)}` : cashDelta < 0 ? formatShortRupiah(cashDelta) : "Rp 0"}
+                {cashDelta > 0 ? `+${formatShortRupiah(cashDelta)}` : formatShortRupiah(cashDelta)}
               </span>
             </div>
 
-            <div
-              className={`p-3 rounded-[8px] border-[2px] border-[#1E293B] shadow-[2px_2px_0px_#1E293B] ${
-                poolDelta > 0
-                  ? "bg-[#FEF9C3]"
-                  : poolDelta < 0
-                  ? "bg-[#FEE2E2]"
-                  : "bg-[#F8FAFC]"
-              }`}
-            >
-              <span className="text-[10px] uppercase font-black tracking-wider text-[#475569] block mb-1">
-                Aliran Kas APBN
-              </span>
+            <div className="p-3 rounded-lg bg-[#E8E5DC] dark:bg-slate-800/60 border border-[#D4D0C6] dark:border-slate-700">
+              <span className="text-[11px] text-[#5C6470] dark:text-slate-400 block">Kas APBN</span>
               <span
-                className={`text-lg font-number font-black ${
+                className={`text-base font-number mt-0.5 block ${
                   poolDelta > 0
-                    ? "text-[#D97706]"
+                    ? "text-amber-600 dark:text-amber-400"
                     : poolDelta < 0
-                    ? "text-[#F43F5E]"
-                    : "text-[#0F172A]"
+                    ? "text-rose-600 dark:text-rose-400"
+                    : "text-slate-700 dark:text-slate-200"
                 }`}
               >
-                {poolDelta > 0 ? `+${formatShortRupiah(poolDelta)}` : poolDelta < 0 ? formatShortRupiah(poolDelta) : "Rp 0"}
+                {poolDelta > 0 ? `+${formatShortRupiah(poolDelta)}` : formatShortRupiah(poolDelta)}
               </span>
             </div>
           </div>
 
           {description && (
-            <div className="text-xs text-[#0F172A] flex items-center gap-2 bg-[#FEF9C3] p-2.5 rounded-[6px] border-[2px] border-[#1E293B] shadow-[2px_2px_0px_#1E293B] font-bold">
-              <AlertCircle size={15} className="text-[#D97706] shrink-0" />
-              <span>{description}</span>
-            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              {description}
+            </p>
           )}
 
           <button
             onClick={onDismiss}
-            className="w-full py-3 px-4 rounded-[8px] bg-[#FF6B6B] hover:bg-[#FA5252] text-white border-[2.5px] border-[#1E293B] shadow-[4px_4px_0px_#1E293B] font-primary font-black uppercase text-xs tracking-wider cursor-pointer active:translate-x-[2px] active:translate-y-[2px] transition-all"
+            className="w-full py-2.5 px-4 rounded-lg bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-slate-900 font-primary text-xs cursor-pointer transition-colors"
           >
-            Lanjutkan Permainan
+            Lanjutkan
           </button>
         </div>
       </div>

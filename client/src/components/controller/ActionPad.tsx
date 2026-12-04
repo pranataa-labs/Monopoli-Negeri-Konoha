@@ -2,11 +2,13 @@ import React from "react";
 import { PlayerClient, GameSnapshot } from "../../types/game";
 import { TILES } from "../../constants/board";
 import { formatShortRupiah } from "../host/formatters";
-import { Dices, ShoppingBag, ShieldCheck, Key, ArrowRight } from "lucide-react";
+import { Dices, ShoppingBag, ShieldCheck, Key, ArrowRight, Play, RotateCcw, Trophy } from "lucide-react";
 
 interface ActionPadProps {
   player: PlayerClient;
   snapshot: GameSnapshot | null;
+  onStartGame?: () => void;
+  onResetGame?: () => void;
   onRoll: () => void;
   onBuy: () => void;
   onPayBail: () => void;
@@ -17,52 +19,123 @@ interface ActionPadProps {
 export const ActionPad: React.FC<ActionPadProps> = ({
   player,
   snapshot,
+  onStartGame,
+  onResetGame,
   onRoll,
   onBuy,
   onPayBail,
   onUsePass,
   onEndTurn,
 }) => {
-  const isTurn = snapshot?.activePlayerId === player.id;
-  const currentTile = TILES.find((t) => t.index === player.position);
-  const tileState = currentTile ? snapshot?.tilesState?.[currentTile.id] : null;
+  const vibrate = (ms = 40) => {
+    if ("vibrate" in navigator) navigator.vibrate(ms);
+  };
 
-  const canRoll = isTurn && !snapshot?.hasRolled && !player.inJail;
+  const playersCount = snapshot?.players.length || 0;
+
+  if (!snapshot || snapshot.status === "LOBBY") {
+    const canStart = playersCount >= 2;
+    return (
+      <div className="space-y-2 font-property">
+        <p className="text-center text-xs text-slate-500 dark:text-slate-400">
+          {canStart
+            ? `${playersCount} pemain siap bermain.`
+            : `Menunggu minimal 2 pemain (${playersCount}/2)...`}
+        </p>
+        {onStartGame && (
+          <button
+            onClick={() => {
+              vibrate(50);
+              onStartGame();
+            }}
+            disabled={!canStart}
+            className={`w-full py-3 px-4 rounded-xl font-primary text-xs flex items-center justify-center gap-2 transition-colors ${
+              canStart
+                ? "bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                : "bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed"
+            }`}
+          >
+            <Play size={15} className={canStart ? "fill-white" : ""} />
+            <span>Mulai Permainan ({playersCount})</span>
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  if (snapshot.status === "GAME_OVER") {
+    const winner = snapshot.players.find((p) => p.id === snapshot.winnerId);
+    const isWinner = winner?.id === player.id;
+    return (
+      <div className="space-y-2 font-property">
+        <div className="p-2.5 rounded-xl text-center bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800">
+          <p className="text-xs font-semibold text-slate-900 dark:text-white flex items-center justify-center gap-1.5">
+            <Trophy size={14} className="text-amber-500" />
+            {isWinner ? "Selamat, Anda Menang!" : `Pemenang: ${winner?.name || "Selesai"}`}
+          </p>
+        </div>
+        {onResetGame && (
+          <button
+            onClick={() => {
+              vibrate(40);
+              onResetGame();
+            }}
+            className="w-full py-3 px-4 bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-slate-900 font-primary text-xs rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-colors"
+          >
+            <RotateCcw size={14} />
+            <span>Main Lagi</span>
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  if (player.isBankrupt) {
+    return (
+      <div className="p-3 rounded-xl text-center bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800">
+        <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+          Anda Bangkrut — Mode Penonton
+        </p>
+      </div>
+    );
+  }
+
+  const isTurn = snapshot.activePlayerId === player.id;
+  const currentTile = TILES.find((t) => t.index === player.position);
+  const tileState = currentTile ? snapshot.tilesState?.[currentTile.id] : null;
+
+  const canRoll = isTurn && !snapshot.hasRolled;
   const canBuy =
     isTurn &&
-    snapshot?.hasRolled &&
+    snapshot.hasRolled &&
+    !player.inJail &&
     currentTile &&
     currentTile.price > 0 &&
     tileState &&
     !tileState.ownerId &&
     player.cash >= currentTile.price;
 
-  const canEndTurn = isTurn && (snapshot?.hasRolled || player.inJail);
-
-  const vibrate = (ms = 40) => {
-    if ("vibrate" in navigator) {
-      navigator.vibrate(ms);
-    }
-  };
+  const canEndTurn = isTurn && snapshot.hasRolled;
+  const isDoubleExtraTurn =
+    Boolean(snapshot.lastRollResult?.isDouble) &&
+    !player.inJail &&
+    snapshot.hasRolled &&
+    player.cash >= 0;
 
   if (!isTurn) {
-    const activePlayer = snapshot?.players.find((p) => p.id === snapshot.activePlayerId);
+    const activePlayer = snapshot.players.find((p) => p.id === snapshot.activePlayerId);
     return (
-      <div className="p-3.5 rounded-[8px] text-center font-property bg-white border-[2.5px] border-[#1E293B] shadow-[3px_3px_0px_#1E293B]">
-        <p className="text-[10px] font-primary font-black uppercase tracking-wider text-[#FF6B6B] mb-1">
-          MENUNGGU GILIRAN
-        </p>
-        <p className="text-xs font-bold text-[#0F172A]">
-          Sedang giliran <span className="text-[#0F172A] bg-[#FEF08A] px-2 py-0.5 rounded-[4px] border-[1.5px] border-[#1E293B] font-black">{activePlayer?.name || "Lawan"}</span>
+      <div className="py-2.5 px-3 rounded-xl text-center bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+        <p className="text-xs text-slate-600 dark:text-slate-300">
+          Giliran <span className="font-semibold text-slate-900 dark:text-white">{activePlayer?.name || "Lawan"}</span>
         </p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-2.5 font-property">
-      {/* Jail Options */}
-      {player.inJail && (
+    <div className="space-y-2 font-property">
+      {player.inJail && !snapshot.hasRolled && (
         <div className="grid grid-cols-2 gap-2">
           <button
             onClick={() => {
@@ -70,13 +143,13 @@ export const ActionPad: React.FC<ActionPadProps> = ({
               onPayBail();
             }}
             disabled={player.cash < 500000}
-            className={`py-3 px-2 rounded-[8px] text-xs font-primary font-black uppercase flex items-center justify-center gap-1.5 transition-all border-[2px] border-[#1E293B] ${
+            className={`py-2.5 px-2 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 border transition-colors ${
               player.cash >= 500000
-                ? "bg-[#FEF9C3] hover:bg-[#FEF08A] text-[#0F172A] shadow-[3px_3px_0px_#1E293B] cursor-pointer active:translate-x-[1px] active:translate-y-[1px]"
-                : "bg-[#F1F5F9] text-[#94A3B8] cursor-not-allowed shadow-none"
+                ? "bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 cursor-pointer"
+                : "bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-400 cursor-not-allowed"
             }`}
           >
-            <ShieldCheck size={16} /> Bayar Jaminan (500rb)
+            <ShieldCheck size={15} /> Jaminan (500rb)
           </button>
 
           <button
@@ -85,56 +158,69 @@ export const ActionPad: React.FC<ActionPadProps> = ({
               onUsePass();
             }}
             disabled={!player.hasInsiderPass}
-            className={`py-3 px-2 rounded-[8px] text-xs font-primary font-black uppercase flex items-center justify-center gap-1.5 transition-all border-[2px] border-[#1E293B] ${
+            className={`py-2.5 px-2 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 border transition-colors ${
               player.hasInsiderPass
-                ? "bg-[#EDE9FE] hover:bg-[#DDD6FE] text-[#8B5CF6] shadow-[3px_3px_0px_#1E293B] cursor-pointer active:translate-x-[1px] active:translate-y-[1px]"
-                : "bg-[#F1F5F9] text-[#94A3B8] cursor-not-allowed shadow-none"
+                ? "bg-violet-50 dark:bg-violet-950/40 border-violet-300 dark:border-violet-700 text-violet-700 dark:text-violet-300 cursor-pointer"
+                : "bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-400 cursor-not-allowed"
             }`}
           >
-            <Key size={16} className="text-[#8B5CF6]" /> Pakai Kartu Sakti
+            <Key size={15} /> Kartu Sakti
           </button>
         </div>
       )}
 
-      {/* Buy Tile Button (#FF6B6B Vibrant Coral dengan teks #FFFFFF) */}
       {canBuy && currentTile && (
         <button
           onClick={() => {
             vibrate(60);
             onBuy();
           }}
-          className="w-full py-3.5 px-4 bg-[#FF6B6B] hover:bg-[#FA5252] text-white border-[2.5px] border-[#1E293B] shadow-[4px_4px_0px_#1E293B] font-primary font-black text-xs uppercase tracking-wider rounded-[8px] flex items-center justify-center gap-2 cursor-pointer active:translate-x-[2px] active:translate-y-[2px] transition-all"
+          className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-primary text-xs rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-colors"
         >
-          <ShoppingBag size={17} />
+          <ShoppingBag size={16} />
           <span>Beli {currentTile.name} ({formatShortRupiah(currentTile.price)})</span>
         </button>
       )}
 
-      {/* Main Roll Dice Button (#FF6B6B Vibrant Coral dengan teks #FFFFFF) */}
       {canRoll && (
         <button
           onClick={() => {
             vibrate(50);
             onRoll();
           }}
-          className="w-full py-4 px-4 bg-[#FF6B6B] hover:bg-[#FA5252] text-white border-[2.5px] border-[#1E293B] shadow-[4px_4px_0px_#1E293B] font-primary font-black text-sm uppercase tracking-wider rounded-[8px] flex items-center justify-center gap-2.5 cursor-pointer active:translate-x-[2px] active:translate-y-[2px] transition-all"
+          className="w-full py-3.5 px-4 bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-slate-900 font-primary text-sm rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-colors"
         >
-          <Dices size={20} />
-          <span>Kocok Dadu Permainan</span>
+          <Dices size={18} />
+          <span>
+            {player.inJail
+              ? `Lempar Dadu Penjara (${player.jailTurns}/3)`
+              : "Lempar Dadu"}
+          </span>
         </button>
       )}
 
-      {/* End Turn Button */}
       {canEndTurn && (
         <button
           onClick={() => {
             vibrate(30);
             onEndTurn();
           }}
-          className="w-full py-3 px-4 bg-white hover:bg-[#F8FAFC] text-[#0F172A] border-[2.5px] border-[#1E293B] shadow-[3px_3px_0px_#1E293B] font-primary font-black text-xs uppercase tracking-wider rounded-[8px] flex items-center justify-center gap-2 cursor-pointer active:translate-x-[2px] active:translate-y-[2px] transition-all"
+          className={`w-full py-3 px-4 border font-primary text-xs rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+            player.cash < 0
+              ? "bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300"
+              : isDoubleExtraTurn
+              ? "bg-amber-100/70 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200"
+              : "bg-[#E8E5DC] dark:bg-slate-900 hover:bg-[#DFDBD0] dark:hover:bg-slate-800 border-[#C2BDB1] dark:border-slate-700 text-[#1C2430] dark:text-white"
+          }`}
         >
-          <span>Selesaikan Giliran</span>
-          <ArrowRight size={15} />
+          <span>
+            {player.cash < 0
+              ? "Saldo Minus — Gadai Aset atau Akhiri"
+              : isDoubleExtraTurn
+              ? "Giliran Ekstra (Dadu Kembar)"
+              : "Akhiri Giliran"}
+          </span>
+          <ArrowRight size={14} />
         </button>
       )}
     </div>

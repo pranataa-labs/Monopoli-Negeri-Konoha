@@ -107,3 +107,103 @@ test("GameState - Rent in Jail has 20% Luxury Cell Cut", () => {
   assert.equal(p1.cash, p1InitialCash + 40000);
   assert.equal(game.kasNegaraPool, poolBefore + 10000);
 });
+
+test("CardResolver - GO_TO_JAIL sends player to tile 10 and UTILITY_INTERACTION uses PLN tile_12", () => {
+  const game = new GameState("TEST-ROOM");
+  const p1 = game.addPlayer({ id: "p1", name: "Pemain 1", token: TOKENS[0] });
+  const p2 = game.addPlayer({ id: "p2", name: "Pemilik PLN", token: TOKENS[1] });
+  game.startGame();
+
+  // GO_TO_JAIL harus ke index 10 (Penjara), bukan 14
+  CardResolver.resolve({
+    player: p1,
+    card: { id: "INS_03", title: "OTT", actionType: "GO_TO_JAIL", targetSector: "NONE", amount: 0 },
+    gameState: game,
+  });
+  assert.equal(p1.position, 10);
+  assert.equal(p1.inJail, true);
+
+  // UTILITY_INTERACTION harus membayar pemilik tile_12 (PLN Listrik), bukan tile_16 (Lampung)
+  p2.addProperty("tile_12");
+  game.tilesState["tile_12"].ownerId = p2.id;
+  const p2Before = p2.cash;
+  CardResolver.resolve({
+    player: p1,
+    card: { id: "GOV_12", title: "Token", actionType: "UTILITY_INTERACTION", targetSector: SECTORS.BUMN_UTILITY, amount: 150000 },
+    gameState: game,
+    allPlayers: game.players,
+  });
+  assert.equal(p2.cash, p2Before + 150000);
+});
+
+test("GameState - Transport and Utility rent scales with owned count", () => {
+  const game = new GameState("TEST-ROOM");
+  const p1 = game.addPlayer({ id: "p1", name: "Juragan BUMN", token: TOKENS[0] });
+  const p2 = game.addPlayer({ id: "p2", name: "Penumpang", token: TOKENS[1] });
+  game.startGame();
+
+  // p1 memiliki 3 transportasi (tile_05, tile_15, tile_25) -> sewa Rp 1.000.000
+  p1.addProperty("tile_05");
+  p1.addProperty("tile_15");
+  p1.addProperty("tile_25");
+  game.tilesState["tile_05"].ownerId = p1.id;
+  game.tilesState["tile_15"].ownerId = p1.id;
+  game.tilesState["tile_25"].ownerId = p1.id;
+
+  const p2Before = p2.cash;
+  game.payRent(p2, p1, game.tilesCatalog[5], game.tilesState["tile_05"]);
+  assert.equal(p2.cash, p2Before - 1000000);
+
+  // p1 memiliki 2 utilitas (tile_12 & tile_28) -> sewa Rp 200.000
+  p1.addProperty("tile_12");
+  p1.addProperty("tile_28");
+  game.tilesState["tile_12"].ownerId = p1.id;
+  game.tilesState["tile_28"].ownerId = p1.id;
+
+  const p2BeforeUtil = p2.cash;
+  game.payRent(p2, p1, game.tilesCatalog[12], game.tilesState["tile_12"]);
+  assert.equal(p2.cash, p2BeforeUtil - 200000);
+});
+
+test("GameState - Jail double escapes without extra turn", () => {
+  const game = new GameState("TEST-ROOM");
+  const p1 = game.addPlayer({ id: "p1", name: "Tahanan", token: TOKENS[0] });
+  const p2 = game.addPlayer({ id: "p2", name: "Lawan", token: TOKENS[1] });
+  game.startGame();
+
+  p1.sendToJail(10);
+  game.rollDice([2, 2]); // Kembar keluar penjara + maju 4 ke tile 14 (Sumatera Selatan)
+  assert.equal(p1.inJail, false);
+  assert.equal(p1.position, 14);
+
+  const turnRes = game.endTurn();
+  assert.equal(turnRes.extraTurn, false, "Keluar penjara pakai dadu kembar tidak memberi giliran ekstra");
+  assert.equal(turnRes.nextPlayer.id, p2.id);
+});
+
+test("GameState - Mortgage, bankruptcy, and GAME_OVER winner detection", () => {
+  const game = new GameState("TEST-ROOM");
+  const p1 = game.addPlayer({ id: "p1", name: "Pemain 1", token: TOKENS[0] });
+  const p2 = game.addPlayer({ id: "p2", name: "Pemain 2", token: TOKENS[1] });
+  game.startGame();
+
+  // p1 beli Aceh (tile_01, Rp 600.000) lalu gadai (+Rp 300.000)
+  p1.position = 1;
+  game.hasRolled = true;
+  game.buyCurrentTile("p1");
+  assert.equal(game.tilesState["tile_01"].ownerId, "p1");
+
+  const cashBeforeMortgage = p1.cash;
+  game.mortgageTile("p1", "tile_01");
+  assert.equal(game.tilesState["tile_01"].mortgaged, true);
+  assert.equal(p1.cash, cashBeforeMortgage + 300000);
+
+  // p1 kehabisan uang & tidak bisa bayar utang saat endTurn -> bangkrut -> p2 menang
+  p1.cash = -100000;
+  const endRes = game.endTurn();
+  assert.equal(p1.isBankrupt, true);
+  assert.equal(game.tilesState["tile_01"].ownerId, null);
+  assert.equal(game.status, "GAME_OVER");
+  assert.equal(game.winnerId, p2.id);
+  assert.equal(endRes.gameOver, true);
+});

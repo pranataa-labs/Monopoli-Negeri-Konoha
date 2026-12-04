@@ -52,6 +52,7 @@ export interface PlayerClient {
   name: string;
   color: string;
   cash: number;
+  netWorth?: number;
   position: number;
   inJail: boolean;
   jailTurns: number;
@@ -59,6 +60,7 @@ export interface PlayerClient {
   properties: string[];
   activeBuffs: Array<{ sector: SectorType; rentMultiplier: number; turnsRemaining: number }>;
   isBankrupt: boolean;
+  connected?: boolean;
   token: SatiricalToken;
 }
 
@@ -104,6 +106,7 @@ export interface GameLog {
 export interface GameSnapshot {
   roomId: string;
   status: "LOBBY" | "PLAYING" | "GAME_OVER";
+  winnerId?: string | null;
   currentTurnIndex: number;
   activePlayerId: string | null;
   kasNegaraPool: number;

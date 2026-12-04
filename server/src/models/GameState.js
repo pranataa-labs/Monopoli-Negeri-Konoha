@@ -23,9 +23,11 @@ export class GameState {
     this.currentTurnIndex = 0;
     this.kasNegaraPool = 1000000; // Modal stimulus awal Kas Negara Rp 1.000.000
     this.status = "LOBBY"; // LOBBY, PLAYING, GAME_OVER
+    this.winnerId = null;
     this.dice = [1, 1];
     this.doubleStreak = 0;
     this.hasRolled = false;
+    this.escapedJailThisTurn = false;
 
     this.tilesCatalog = TILES;
     this.tilesState = {};
@@ -69,6 +71,22 @@ export class GameState {
     return player;
   }
 
+  markDisconnected(playerId) {
+    const player = this.players.find((p) => p.id === playerId);
+    if (!player) return null;
+    player.connected = false;
+    this.addLog(`${player.name} terputus sementara (menunggu sambung ulang).`, "WARN");
+    return player;
+  }
+
+  reconnectPlayer(playerId) {
+    const player = this.players.find((p) => p.id === playerId);
+    if (!player) return null;
+    player.connected = true;
+    this.addLog(`${player.name} kembali terhubung ke meja permainan.`, "INFO");
+    return player;
+  }
+
   removePlayer(playerId) {
     const player = this.players.find((p) => p.id === playerId);
     if (!player) return null;
@@ -78,19 +96,69 @@ export class GameState {
       if (this.tilesState[tileId]) {
         this.tilesState[tileId].ownerId = null;
         this.tilesState[tileId].level = 0;
+        this.tilesState[tileId].mortgaged = false;
       }
     });
 
+    const activeBefore = this.getCurrentPlayer();
+    const removedIdx = this.players.findIndex((p) => p.id === playerId);
     this.players = this.players.filter((p) => p.id !== playerId);
     this.addLog(`${player.name} keluar dari permainan.`, "WARN");
 
     if (this.players.length === 0) {
-      this.status = "LOBBY";
-      this.currentTurnIndex = 0;
+      this.resetToLobby();
     } else {
+      if (removedIdx < this.currentTurnIndex) {
+        this.currentTurnIndex = Math.max(0, this.currentTurnIndex - 1);
+      }
       this.currentTurnIndex = this.currentTurnIndex % this.players.length;
+      if (activeBefore?.id === playerId) {
+        this.hasRolled = false;
+        this.doubleStreak = 0;
+        this.escapedJailThisTurn = false;
+        this.lastRollResult = null;
+      }
+      if (this.status === "PLAYING") {
+        this.checkWinner();
+      }
     }
     return player;
+  }
+
+  resetToLobby() {
+    this.status = "LOBBY";
+    this.winnerId = null;
+    this.currentTurnIndex = 0;
+    this.kasNegaraPool = 1000000;
+    this.dice = [1, 1];
+    this.doubleStreak = 0;
+    this.hasRolled = false;
+    this.escapedJailThisTurn = false;
+    this.activeCardEvent = null;
+    this.lastRollResult = null;
+
+    Object.keys(this.tilesState).forEach((tileId) => {
+      this.tilesState[tileId] = {
+        ownerId: null,
+        level: 0,
+        mortgaged: false,
+      };
+    });
+
+    this.players.forEach((p) => {
+      p.cash = 15000000;
+      p.position = 0;
+      p.inJail = false;
+      p.jailTurns = 0;
+      p.hasInsiderPass = false;
+      p.properties = [];
+      p.activeBuffs = [];
+      p.isBankrupt = false;
+    });
+
+    this.governmentDeck = shuffle(GOVERNMENT_CARDS);
+    this.insiderDeck = shuffle(INSIDER_CARDS);
+    this.addLog("Meja permainan direset ke Lobi.", "SYSTEM");
   }
 
   startGame() {
@@ -98,9 +166,12 @@ export class GameState {
       throw new Error("Minimal 2 pemain untuk memulai permainan!");
     }
     this.status = "PLAYING";
+    this.winnerId = null;
     this.currentTurnIndex = 0;
     this.doubleStreak = 0;
     this.hasRolled = false;
+    this.escapedJailThisTurn = false;
+    this.lastRollResult = null;
     const activePlayer = this.getCurrentPlayer();
     this.addLog(`Permainan dimulai! Giliran pertama: ${activePlayer.name}.`, "GAME");
   }
@@ -114,8 +185,12 @@ export class GameState {
    * Mengocok dadu dan memindahkan posisi pemain
    */
   rollDice(forcedDice = null) {
+    if (this.status !== "PLAYING") {
+      throw new Error("Permainan belum dimulai atau sudah selesai!");
+    }
     const player = this.getCurrentPlayer();
     if (!player) throw new Error("Tidak ada pemain aktif");
+    if (player.isBankrupt) throw new Error("Pemain sudah dinyatakan bangkrut!");
     if (this.hasRolled) throw new Error("Anda sudah melempar dadu pada giliran ini!");
 
     const d1 = forcedDice ? forcedDice[0] : Math.floor(Math.random() * 6) + 1;
@@ -125,37 +200,40 @@ export class GameState {
     const isDouble = d1 === d2;
 
     this.hasRolled = true;
+    this.escapedJailThisTurn = false;
 
     // Jika sedang di dalam penjara
     if (player.inJail) {
       if (isDouble) {
         player.releaseFromJail();
+        this.escapedJailThisTurn = true;
+        this.doubleStreak = 0;
         this.addLog(`${player.name} melempar dadu kembar (${d1}-${d2}) dan BEBAS dari Rutan KPK!`, "SUCCESS");
       } else {
         player.jailTurns++;
         if (player.jailTurns >= 3) {
-          // Wajib bayar jaminan Rp 500.000 setelah 3 giliran
+          // Wajib bayar jaminan Rp 500.000 setelah 3 giliran gagal
           player.deductCash(500000);
           this.kasNegaraPool += 500000;
           player.releaseFromJail();
+          this.escapedJailThisTurn = true;
           this.addLog(`${player.name} sudah 3 giliran di Rutan KPK. Bayar jaminan pengacara Rp 500.000 dan bebas.`, "WARN");
         } else {
-          this.addLog(`${player.name} gagal melempar dadu kembar (${d1}-${d2}), masih ditahan di Rutan KPK (Giliran ke-${player.jailTurns}).`, "WARN");
+          this.addLog(`${player.name} gagal melempar dadu kembar (${d1}-${d2}), masih ditahan di Rutan KPK (Percobaan ke-${player.jailTurns}/3).`, "WARN");
           this.lastRollResult = { d1, d2, sum, isDouble, previousPosition: player.position, newPosition: player.position, passedStart: false };
           return this.lastRollResult;
         }
       }
-    }
-
-    // Cek double streak (3 kali berturut-turut masuk penjara)
-    if (isDouble) {
+    } else if (isDouble) {
+      // Cek double streak (3 kali berturut-turut masuk penjara)
       this.doubleStreak++;
       if (this.doubleStreak >= 3) {
+        const prevPos = player.position;
         player.sendToJail(10);
         this.doubleStreak = 0;
         this.hasRolled = true;
         this.addLog(`${player.name} melempar dadu kembar 3 kali berturut-turut! Dianggap mencurigakan (OTT KPK) dan masuk sel!`, "ERROR");
-        this.lastRollResult = { d1, d2, sum, isDouble, previousPosition: player.position, newPosition: 10, passedStart: false };
+        this.lastRollResult = { d1, d2, sum, isDouble, previousPosition: prevPos, newPosition: 10, passedStart: false };
         return this.lastRollResult;
       }
     } else {
@@ -168,7 +246,7 @@ export class GameState {
     const newPos = rawPos % boardSize;
     const passedStart = rawPos >= boardSize;
 
-    player.moveTo(newPos);
+    player.moveTo(newPos, boardSize);
 
     // Gaji START: Rp 2.000.000 dipotong Tapera & PPh 10% (Rp 200.000)
     if (passedStart && newPos !== 0) {
@@ -187,19 +265,23 @@ export class GameState {
     // Selesaikan efek petak secara otomatis
     this.resolveTileEffect(player, newPos);
 
+    // Cek jika pemain langsung bangkrut total (saldo minus & tidak punya aset untuk dilikuidasi)
+    this.autoCheckInsolvency(player);
+
     return this.lastRollResult;
   }
 
   /**
    * Menangani efek petak saat pemain mendarat
    */
-  resolveTileEffect(player, tileIndex) {
+  resolveTileEffect(player, tileIndex, { skipCardDraw = false } = {}) {
     const tile = this.tilesCatalog[tileIndex];
     const tileState = this.tilesState[tile.id];
 
     switch (tile.sector) {
       case SECTORS.SPECIAL_GOTOJAIL: {
         player.sendToJail(10);
+        this.doubleStreak = 0;
         this.addLog(`${player.name} TERJARING OTT KPK di petak #${tileIndex}! Langsung diseret ke Rutan KPK.`, "ERROR");
         break;
       }
@@ -227,12 +309,16 @@ export class GameState {
       }
 
       case SECTORS.CARD_GOVERNMENT: {
-        this.drawCard(player, "GOVERNMENT");
+        if (!skipCardDraw) {
+          this.drawCard(player, "GOVERNMENT");
+        }
         break;
       }
 
       case SECTORS.CARD_INSIDER: {
-        this.drawCard(player, "INSIDER");
+        if (!skipCardDraw) {
+          this.drawCard(player, "INSIDER");
+        }
         break;
       }
 
@@ -253,8 +339,34 @@ export class GameState {
 
   payRent(tenant, landlord, tile, tileState) {
     let rent = tile.rent || 50000;
-    if (tile.rentLevels && tileState.level > 0) {
+
+    if (tile.sector === SECTORS.BUMN_TRANSPORT && tile.rentLevels?.length) {
+      const ownedCount = landlord.properties.filter((id) => {
+        const t = this.tilesCatalog.find((x) => x.id === id);
+        return t && t.sector === SECTORS.BUMN_TRANSPORT && !this.tilesState[id]?.mortgaged;
+      }).length;
+      const idx = Math.max(0, Math.min(ownedCount - 1, tile.rentLevels.length - 1));
+      rent = tile.rentLevels[idx] || rent;
+    } else if (tile.sector === SECTORS.BUMN_UTILITY && tile.rentLevels?.length) {
+      const ownedCount = landlord.properties.filter((id) => {
+        const t = this.tilesCatalog.find((x) => x.id === id);
+        return t && t.sector === SECTORS.BUMN_UTILITY && !this.tilesState[id]?.mortgaged;
+      }).length;
+      const idx = Math.max(0, Math.min(ownedCount - 1, tile.rentLevels.length - 1));
+      rent = tile.rentLevels[idx] || rent;
+    } else if (tile.rentLevels && tileState.level > 0) {
       rent = tile.rentLevels[tileState.level] || rent;
+    } else if (tileState.level === 0 && tile.colorGroup) {
+      // Bonus monopoli 2x sewa dasar jika pemilik menguasai seluruh grup warna & tidak tergadai
+      const groupTiles = this.tilesCatalog.filter(
+        (t) => t.price > 0 && t.sector !== SECTORS.BUMN_TRANSPORT && t.sector !== SECTORS.BUMN_UTILITY && t.colorGroup === tile.colorGroup
+      );
+      if (
+        groupTiles.length > 0 &&
+        groupTiles.every((t) => this.tilesState[t.id]?.ownerId === landlord.id && !this.tilesState[t.id]?.mortgaged)
+      ) {
+        rent = rent * 2;
+      }
     }
 
     // Cek active buffs sektor
@@ -303,9 +415,12 @@ export class GameState {
   }
 
   buyCurrentTile(playerId) {
+    if (this.status !== "PLAYING") throw new Error("Permainan belum dimulai!");
     const player = this.players.find((p) => p.id === playerId);
     if (!player) throw new Error("Pemain tidak ditemukan");
     if (player.id !== this.getCurrentPlayer()?.id) throw new Error("Bukan giliran Anda!");
+    if (!this.hasRolled) throw new Error("Lempar dadu terlebih dahulu sebelum membeli petak!");
+    if (player.inJail) throw new Error("Tidak dapat membeli petak saat ditahan di Rutan KPK!");
 
     const tile = this.tilesCatalog[player.position];
     const tileState = this.tilesState[tile.id];
@@ -317,6 +432,7 @@ export class GameState {
     player.deductCash(tile.price);
     tileState.ownerId = player.id;
     tileState.level = 0;
+    tileState.mortgaged = false;
     player.addProperty(tile.id);
 
     this.addLog(`${player.name} membeli hak milik ${tile.name} seharga Rp ${tile.price.toLocaleString("id-ID")}!`, "SUCCESS");
@@ -324,14 +440,18 @@ export class GameState {
   }
 
   upgradeTile(playerId, tileId) {
+    if (this.status !== "PLAYING") throw new Error("Permainan belum dimulai!");
     const player = this.players.find((p) => p.id === playerId);
     if (!player) throw new Error("Pemain tidak ditemukan");
+    if (player.id !== this.getCurrentPlayer()?.id) throw new Error("Bukan giliran Anda!");
+    if (player.inJail) throw new Error("Tidak bisa membangun saat ditahan di Rutan KPK!");
 
     const tile = this.tilesCatalog.find((t) => t.id === tileId);
     const tileState = this.tilesState[tileId];
 
     if (!tile || !tileState) throw new Error("Petak tidak valid!");
     if (tileState.ownerId !== player.id) throw new Error("Anda bukan pemilik petak ini!");
+    if (tileState.mortgaged) throw new Error("Tebus gadai terlebih dahulu sebelum membangun!");
     if (!tile.upgradeCost) throw new Error("Petak ini tidak memiliki izin peningkatan bangunan!");
     if (tileState.level >= 5) throw new Error("Bangunan sudah mencapai tingkat maksimal (Hotel/Resort/Menara)!");
     if (player.cash < tile.upgradeCost) throw new Error("Saldo tidak cukup untuk biaya upgrade!");
@@ -343,9 +463,78 @@ export class GameState {
     return { player, tile, tileState };
   }
 
+  downgradeTile(playerId, tileId) {
+    if (this.status !== "PLAYING") throw new Error("Permainan belum dimulai!");
+    const player = this.players.find((p) => p.id === playerId);
+    if (!player) throw new Error("Pemain tidak ditemukan");
+    if (player.id !== this.getCurrentPlayer()?.id) throw new Error("Bukan giliran Anda!");
+
+    const tile = this.tilesCatalog.find((t) => t.id === tileId);
+    const tileState = this.tilesState[tileId];
+
+    if (!tile || !tileState) throw new Error("Petak tidak valid!");
+    if (tileState.ownerId !== player.id) throw new Error("Anda bukan pemilik petak ini!");
+    if (tileState.level <= 0) throw new Error("Tidak ada bangunan yang dapat dijual!");
+
+    const refund = Math.round((tile.upgradeCost || 0) * 0.5);
+    tileState.level -= 1;
+    player.addCash(refund);
+
+    this.addLog(`${player.name} menjual 1 tingkat bangunan di ${tile.name} dan menerima Rp ${refund.toLocaleString("id-ID")}.`, "WARN");
+    return { player, tile, tileState, refund };
+  }
+
+  mortgageTile(playerId, tileId) {
+    if (this.status !== "PLAYING") throw new Error("Permainan belum dimulai!");
+    const player = this.players.find((p) => p.id === playerId);
+    if (!player) throw new Error("Pemain tidak ditemukan");
+    if (player.id !== this.getCurrentPlayer()?.id) throw new Error("Bukan giliran Anda!");
+
+    const tile = this.tilesCatalog.find((t) => t.id === tileId);
+    const tileState = this.tilesState[tileId];
+
+    if (!tile || !tileState) throw new Error("Petak tidak valid!");
+    if (tileState.ownerId !== player.id) throw new Error("Anda bukan pemilik petak ini!");
+    if (tileState.mortgaged) throw new Error("Properti ini sudah digadaikan!");
+    if (tileState.level > 0) throw new Error("Jual semua bangunan terlebih dahulu sebelum menggadaikan!");
+
+    const value = Math.round(tile.price * 0.5);
+    tileState.mortgaged = true;
+    player.addCash(value);
+
+    this.addLog(`${player.name} menggadaikan ${tile.name} senilai Rp ${value.toLocaleString("id-ID")}.`, "WARN");
+    return { player, tile, tileState, value };
+  }
+
+  unmortgageTile(playerId, tileId) {
+    if (this.status !== "PLAYING") throw new Error("Permainan belum dimulai!");
+    const player = this.players.find((p) => p.id === playerId);
+    if (!player) throw new Error("Pemain tidak ditemukan");
+    if (player.id !== this.getCurrentPlayer()?.id) throw new Error("Bukan giliran Anda!");
+
+    const tile = this.tilesCatalog.find((t) => t.id === tileId);
+    const tileState = this.tilesState[tileId];
+
+    if (!tile || !tileState) throw new Error("Petak tidak valid!");
+    if (tileState.ownerId !== player.id) throw new Error("Anda bukan pemilik petak ini!");
+    if (!tileState.mortgaged) throw new Error("Properti ini tidak sedang digadaikan!");
+
+    const cost = Math.round(tile.price * 0.55);
+    if (player.cash < cost) throw new Error("Saldo tidak cukup untuk menebus gadai!");
+
+    player.deductCash(cost);
+    tileState.mortgaged = false;
+
+    this.addLog(`${player.name} menebus gadai ${tile.name} seharga Rp ${cost.toLocaleString("id-ID")}.`, "SUCCESS");
+    return { player, tile, tileState, cost };
+  }
+
   payJailBail(playerId) {
+    if (this.status !== "PLAYING") throw new Error("Permainan belum dimulai!");
     const player = this.players.find((p) => p.id === playerId);
     if (!player || !player.inJail) throw new Error("Pemain tidak sedang ditahan di sel!");
+    if (player.id !== this.getCurrentPlayer()?.id) throw new Error("Hanya dapat membayar jaminan pada giliran Anda!");
+    if (this.hasRolled) throw new Error("Anda sudah melempar dadu pada giliran ini!");
     if (player.cash < 500000) throw new Error("Saldo tidak cukup untuk membayar jaminan pengacara!");
 
     player.deductCash(500000);
@@ -356,8 +545,11 @@ export class GameState {
   }
 
   useJailPass(playerId) {
+    if (this.status !== "PLAYING") throw new Error("Permainan belum dimulai!");
     const player = this.players.find((p) => p.id === playerId);
     if (!player || !player.inJail) throw new Error("Pemain tidak sedang ditahan di sel!");
+    if (player.id !== this.getCurrentPlayer()?.id) throw new Error("Hanya dapat memakai kartu sakti pada giliran Anda!");
+    if (this.hasRolled) throw new Error("Anda sudah melempar dadu pada giliran ini!");
     if (!player.hasInsiderPass) throw new Error("Anda tidak memiliki Kartu Sakti 'Kenalan Orang Dalam'!");
 
     player.hasInsiderPass = false;
@@ -366,27 +558,112 @@ export class GameState {
     return player;
   }
 
+  getLiquidationValue(player) {
+    let value = 0;
+    for (const tileId of player.properties) {
+      const tile = this.tilesCatalog.find((t) => t.id === tileId);
+      const state = this.tilesState[tileId];
+      if (!tile || !state) continue;
+      if (state.level > 0) {
+        value += state.level * Math.round((tile.upgradeCost || 0) * 0.5);
+      }
+      if (!state.mortgaged) {
+        value += Math.round((tile.price || 0) * 0.5);
+      }
+    }
+    return value;
+  }
+
+  autoCheckInsolvency(player) {
+    if (player.cash < 0 && !player.isBankrupt) {
+      const liquidValue = this.getLiquidationValue(player);
+      if (player.cash + liquidValue < 0) {
+        this.declareBankrupt(player);
+      }
+    }
+  }
+
+  declareBankrupt(player) {
+    if (!player || player.isBankrupt) return;
+    player.isBankrupt = true;
+    player.inJail = false;
+    player.properties.forEach((tileId) => {
+      if (this.tilesState[tileId]) {
+        this.tilesState[tileId].ownerId = null;
+        this.tilesState[tileId].level = 0;
+        this.tilesState[tileId].mortgaged = false;
+      }
+    });
+    player.properties = [];
+    this.addLog(`${player.name} DINYATAKAN BANGKRUT! Seluruh aset disita kembali oleh Negara.`, "ERROR");
+    this.checkWinner();
+  }
+
+  checkWinner() {
+    if (this.status !== "PLAYING") return null;
+    const alive = this.players.filter((p) => !p.isBankrupt);
+    if (alive.length === 1 && this.players.length >= 2) {
+      this.status = "GAME_OVER";
+      this.winnerId = alive[0].id;
+      this.addLog(`🏆 ${alive[0].name} MENANG MUTLAK sebagai Penguasa Negeri Konoha!`, "GAME");
+      return alive[0];
+    }
+    if (alive.length === 0) {
+      this.status = "GAME_OVER";
+      this.winnerId = null;
+    }
+    return null;
+  }
+
   endTurn() {
+    if (this.status !== "PLAYING") return null;
     const player = this.getCurrentPlayer();
     if (!player) return null;
 
     // Bersihkan kartu pop-up
     this.activeCardEvent = null;
 
+    // Jika pemain masih minus di akhir giliran, nyatakan bangkrut
+    if (player.cash < 0 && !player.isBankrupt) {
+      this.declareBankrupt(player);
+      if (this.status === "GAME_OVER") {
+        this.hasRolled = false;
+        this.doubleStreak = 0;
+        this.escapedJailThisTurn = false;
+        this.lastRollResult = null;
+        return { nextPlayer: null, extraTurn: false, gameOver: true };
+      }
+    }
+
     // Turunkan sisa durasi buff
     player.decrementBuffs();
 
-    // Jika melempar dadu kembar (double) dan tidak masuk penjara, dapat giliran ekstra!
-    if (this.lastRollResult && this.lastRollResult.isDouble && !player.inJail) {
+    // Jika melempar dadu kembar (double) dan tidak masuk/baru keluar penjara, dapat giliran ekstra!
+    if (
+      this.lastRollResult &&
+      this.lastRollResult.isDouble &&
+      !player.inJail &&
+      !player.isBankrupt &&
+      !this.escapedJailThisTurn
+    ) {
       this.hasRolled = false;
       this.addLog(`${player.name} melempar dadu kembar dan mendapat GILIRAN TAMBAHAN!`, "SUCCESS");
       return { nextPlayer: player, extraTurn: true };
     }
 
-    // Giliran beralih ke pemain berikutnya
-    this.currentTurnIndex = (this.currentTurnIndex + 1) % this.players.length;
+    // Giliran beralih ke pemain berikutnya yang belum bangkrut
+    const total = this.players.length;
+    let nextIdx = (this.currentTurnIndex + 1) % total;
+    for (let i = 0; i < total; i++) {
+      if (!this.players[nextIdx].isBankrupt) break;
+      nextIdx = (nextIdx + 1) % total;
+    }
+
+    this.currentTurnIndex = nextIdx;
     this.hasRolled = false;
     this.doubleStreak = 0;
+    this.escapedJailThisTurn = false;
+    this.lastRollResult = null;
     const nextPlayer = this.getCurrentPlayer();
     this.addLog(`Giliran berganti ke ${nextPlayer.name}.`, "INFO");
     return { nextPlayer, extraTurn: false };
@@ -396,6 +673,7 @@ export class GameState {
     return {
       roomId: this.roomId,
       status: this.status,
+      winnerId: this.winnerId,
       currentTurnIndex: this.currentTurnIndex,
       activePlayerId: this.getCurrentPlayer()?.id || null,
       kasNegaraPool: this.kasNegaraPool,
@@ -408,6 +686,7 @@ export class GameState {
         name: p.name,
         color: p.color,
         cash: p.cash,
+        netWorth: p.getNetWorth(this.tilesCatalog, this.tilesState),
         position: p.position,
         inJail: p.inJail,
         jailTurns: p.jailTurns,
@@ -415,6 +694,7 @@ export class GameState {
         properties: p.properties,
         activeBuffs: p.activeBuffs,
         isBankrupt: p.isBankrupt,
+        connected: p.connected,
         token: p.token,
       })),
       tilesState: this.tilesState,

@@ -3,22 +3,24 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <title>Monopoli Negeri Konoha — Vibrant Neo-Brutalist Pop</title>
-    <meta name="description" content="Digital Board Game Satir Ekonomi Politik Indonesia Berbasis Vibrant Neo-Brutalist Pop Art Style." />
+    <title>Monopoli Negeri Konoha</title>
+    <meta name="description" content="Digital Board Game Satir Ekonomi Politik Indonesia Multi-Perangkat via Wi-Fi Lokal." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800;900&family=Space+Grotesk:wght@600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
     <script>
       (function() {
         try {
-          localStorage.setItem('konoha_theme', 'light');
-          document.documentElement.classList.add('light');
-          document.documentElement.classList.remove('dark');
+          var saved = localStorage.getItem('konoha_theme');
+          var theme = (saved === 'dark' || saved === 'light') ? saved : 'light';
+          localStorage.setItem('konoha_theme', theme);
+          document.documentElement.classList.toggle('dark', theme === 'dark');
+          document.documentElement.classList.toggle('light', theme === 'light');
         } catch(e) {}
       })();
     </script>
   </head>
-  <body class="bg-[#E0F2FE] text-[#0F172A] antialiased selection:bg-[#FF6B6B] selection:text-white overflow-x-hidden">
+  <body class="bg-[#E3E1DA] text-[#1C2430] dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-rose-500 selection:text-white overflow-x-hidden">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

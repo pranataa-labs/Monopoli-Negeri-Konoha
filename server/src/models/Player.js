@@ -16,6 +16,7 @@ export class Player {
     this.properties = []; // Array of tile IDs
     this.activeBuffs = []; // [{ sector, rentMultiplier, turnsRemaining }]
     this.isBankrupt = false;
+    this.connected = true;
     this.ready = false;
   }
 
@@ -27,18 +28,15 @@ export class Player {
   deductCash(amount) {
     const val = Math.max(0, Math.round(amount));
     this.cash -= val;
-    if (this.cash < 0) {
-      // Pemain berpotensi bangkrut jika tidak bisa melunasi
-    }
     return this.cash;
   }
 
-  moveTo(targetIndex) {
-    this.position = targetIndex % 56;
+  moveTo(targetIndex, boardSize = 40) {
+    this.position = ((targetIndex % boardSize) + boardSize) % boardSize;
     return this.position;
   }
 
-  sendToJail(jailIndex = 14) {
+  sendToJail(jailIndex = 10) {
     this.position = jailIndex;
     this.inJail = true;
     this.jailTurns = 0;
@@ -63,13 +61,22 @@ export class Player {
     return this.properties.includes(tileId);
   }
 
-  getNetWorth(tilesMap = {}) {
+  getNetWorth(tilesCatalog = [], tilesState = {}) {
     let total = this.cash;
+    const isArray = Array.isArray(tilesCatalog);
+
     for (const tileId of this.properties) {
-      const tile = tilesMap[tileId];
+      const tile = isArray
+        ? tilesCatalog.find((t) => t.id === tileId)
+        : tilesCatalog[tileId];
+      const state = tilesState[tileId];
+
       if (tile) {
-        total += tile.price || 0;
-        const level = tile.level || 0;
+        const baseVal = state?.mortgaged
+          ? Math.round((tile.price || 0) * 0.5)
+          : tile.price || 0;
+        total += baseVal;
+        const level = state?.level ?? tile.level ?? 0;
         total += level * (tile.upgradeCost || 0);
       }
     }

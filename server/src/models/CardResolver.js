@@ -18,6 +18,7 @@ export class CardResolver {
   static resolve({ player, card, gameState, allPlayers = [] }) {
     const tilesMap = gameState.tilesState;
     const tilesCatalog = gameState.tilesCatalog;
+    const playersList = allPlayers.length > 0 ? allPlayers : gameState.players || [];
 
     // Filter player's properties that match the target sector
     const matchingProperties = player.properties.filter((tileId) => {
@@ -116,7 +117,10 @@ export class CardResolver {
       }
 
       case "GO_TO_JAIL": {
-        player.sendToJail(14); // Index 14: Rutan KPK
+        player.sendToJail(10); // Index 10: Rutan KPK / Penjara
+        if (typeof gameState.doubleStreak === "number") {
+          gameState.doubleStreak = 0;
+        }
         description = `${player.name} TERJARING OTT KPK! Langsung dijebloskan ke sel Rutan KPK.`;
         break;
       }
@@ -130,7 +134,7 @@ export class CardResolver {
       case "COLLECT_FROM_PLAYERS": {
         const perPlayer = card.amount || 50000;
         let totalCollected = 0;
-        allPlayers.forEach((other) => {
+        playersList.forEach((other) => {
           if (other.id !== player.id && !other.isBankrupt) {
             other.deductCash(perPlayer);
             totalCollected += perPlayer;
@@ -175,12 +179,28 @@ export class CardResolver {
       }
 
       case "TELEPORT_AND_REWARD": {
-        const destination = card.destinationIndex || 0;
-        player.position = destination;
-        cashDelta = card.amount || 0;
-        player.addCash(cashDelta);
+        const prevPos = player.position;
+        const destination = card.destinationIndex ?? 0;
+        const passedStart = destination < prevPos || destination === 0;
+        player.moveTo(destination, tilesCatalog.length);
+
+        const reward = card.amount || 0;
+        player.addCash(reward);
+        cashDelta = reward;
+
+        if (passedStart) {
+          player.addCash(1800000);
+          gameState.kasNegaraPool += 200000;
+          cashDelta += 1800000;
+          poolDelta += 200000;
+        }
+
         const targetTile = tilesCatalog.find((t) => t.index === destination);
-        description = `${player.name} langsung pindah ke ${targetTile?.name || "tujuan"} dan menerima uang saku Rp ${cashDelta.toLocaleString("id-ID")}.`;
+        description = `${player.name} langsung pindah ke ${targetTile?.name || "tujuan"}${passedStart ? " (melewati START +Rp 1,8jt)" : ""} dan menerima uang saku Rp ${reward.toLocaleString("id-ID")}.`;
+
+        if (typeof gameState.resolveTileEffect === "function") {
+          gameState.resolveTileEffect(player, destination, { skipCardDraw: true });
+        }
         break;
       }
 
@@ -198,12 +218,15 @@ export class CardResolver {
       }
 
       case "SECTOR_SYNERGY": {
-        const hasPertamina = player.properties.includes("tile_36");
-        const hasSawit = matchingProperties.length > 0;
-        if (hasPertamina || hasSawit) {
+        const hasUtility = matchingProperties.length > 0 || player.hasProperty("tile_12") || player.hasProperty("tile_28");
+        const hasSawit = player.properties.some((tileId) => {
+          const catalog = tilesCatalog.find((t) => t.id === tileId);
+          return catalog && catalog.sector === SECTORS.SAWIT_TAMBANG;
+        });
+        if (hasUtility || hasSawit) {
           cashDelta = card.amount;
           player.addCash(cashDelta);
-          description = `${player.name} memiliki sinergi energi sawit/Pertamina dan menerima Rp ${cashDelta.toLocaleString("id-ID")}!`;
+          description = `${player.name} memiliki sinergi energi sawit/BUMN utilitas dan menerima Rp ${cashDelta.toLocaleString("id-ID")}!`;
         } else {
           cashDelta = card.fallbackAmount;
           player.addCash(cashDelta);
@@ -213,10 +236,11 @@ export class CardResolver {
       }
 
       case "UTILITY_INTERACTION": {
-        const plnOwner = allPlayers.find((p) => p.hasProperty("tile_16"));
+        const plnState = tilesMap["tile_12"];
+        const plnOwner = playersList.find((p) => p.hasProperty("tile_12") && !p.isBankrupt);
         cashDelta = -card.amount;
         player.deductCash(card.amount);
-        if (plnOwner && plnOwner.id !== player.id) {
+        if (plnOwner && plnOwner.id !== player.id && !plnState?.mortgaged) {
           plnOwner.addCash(card.amount);
           description = `${player.name} beli token listrik darurat Rp ${card.amount.toLocaleString("id-ID")} ke pemilik PLN (${plnOwner.name}).`;
         } else {
